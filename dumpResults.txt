@@ -1,0 +1,27 @@
+1 - one reflection
+house 2 -1 2: beta is -3                                         0    1e-15  PASS
+house 2 -1 2: tail reflects to zero                              0    1e-14  PASS
+house: flat vector, tau 0                                        0        0  PASS
+house: no overflow at 1e200                           1.110223e-16    1e-14  PASS
+a reflection twice is the identity                    1.776357e-15    1e-13  PASS
+2 - QR
+R of the textbook 3x3                                 2.842171e-14    1e-12  PASS
+QR = A                                                2.842171e-14    1e-12  PASS
+Q'Q = I                                               2.220446e-16    1e-14  PASS
+wide matrix refused                                              0        0  PASS
+3 - least squares
+fills: fit against lsq                                1.085354e-12    1e-09  PASS
+fills: 0.2 0.5 12 recovered                             0.02125751      0.3  PASS
+residual sum of squares                               6.661338e-16    1e-09  PASS
+lm runs on a table                                               0        0  PASS
+collinear, e=1e-6: slopes to 1e-4                     1.027261e-08   0.0001  PASS
+4 - streaming
+100 batches against one fit                           8.520962e-15    1e-09  PASS
+rss from the corner of R                              2.220446e-16    1e-09  PASS
+8 partitions, peach and merge                         8.881784e-15    1e-09  PASS
+subscriber, per sym                                              0    1e-09  PASS
+5 - timings, ms
+fit, 1m rows x 3    13
+lsq, 1m rows x 3    21
+1000 folds, 1 row   8
+all passed
