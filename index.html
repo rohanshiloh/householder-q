@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Householder Transformation — QR and Least Squares in q/KDB+</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;1,500;1,600&family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one sheet with wide margins. Overview (diagram + tables) → Run it (two columns) → Benchmarks → Labs (notes left, commands right) → Production → References */
+:root{
+  --bg:#eceff3; --sheet:#ffffff; --fg:#18212b; --muted:#5f6c7a; --line:#dfe4ea;
+  --accent:#1d5c9e; --s0:#1d5c9e; --s1:#9a3a8a; --sh:#18808a; --sig:#b5651d;
+  --s0-bg:#eef4fb; --s1-bg:#f8eef6; --code-bg:#f2f5f8; --ok:#1e7a4c; --ok-bg:#e3f3ea; --bad:#b3261e; --bad-bg:#fbe9e7;
+  --display:"EB Garamond","Hoefler Text",Baskerville,Georgia,serif;
+  --sans:"Schibsted Grotesk",-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1319; --sheet:#161d26; --fg:#e3e8ee; --muted:#93a0b0; --line:#28323e;
+  --accent:#7aaeea; --s0:#7aaeea; --s1:#d88bcb; --sh:#5cc4cc; --sig:#e3a15e;
+  --s0-bg:#18263a; --s1-bg:#2a1b29; --code-bg:#10161d; --ok:#5ccf95; --ok-bg:#163326; --bad:#f2867c; --bad-bg:#3a1c1a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1319; --sheet:#161d26; --fg:#e3e8ee; --muted:#93a0b0; --line:#28323e;
+  --accent:#7aaeea; --s0:#7aaeea; --s1:#d88bcb; --sh:#5cc4cc; --sig:#e3a15e;
+  --s0-bg:#18263a; --s1-bg:#2a1b29; --code-bg:#10161d; --ok:#5ccf95; --ok-bg:#163326; --bad:#f2867c; --bad-bg:#3a1c1a; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px}
+.sheet{max-width:1080px;margin:0 auto;background:var(--sheet);border:1px solid var(--line);border-radius:4px;
+  padding:48px 60px 44px;display:flex;flex-direction:column;gap:34px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px}
+h1{font-family:var(--display);font-style:italic;font-weight:600;font-size:60px;line-height:1;margin:0;letter-spacing:-.01em}
+.meta{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right}
+.abstract{font-family:var(--display);font-size:18px;line-height:1.5;max-width:74ch;margin:-12px 0 0}
+.part{display:flex;flex-direction:column;gap:18px}
+.part>h2{font-family:var(--display);font-style:italic;font-weight:600;font-size:30px;margin:0;border-bottom:1px solid var(--line);padding-bottom:6px;text-wrap:balance}
+h3{font-family:var(--display);font-style:italic;font-weight:500;font-size:22px;margin:0;display:flex;gap:10px;align-items:baseline}
+h3 .n{font-family:var(--mono);font-style:normal;font-size:12px;font-weight:500;color:var(--accent);letter-spacing:.04em}
+p{margin:0;color:var(--muted)}
+p.lead{color:var(--fg);max-width:78ch}
+b{color:var(--fg);font-weight:600}
+code{font-family:var(--mono);font-size:.86em}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px 48px}
+.col,.step{display:flex;flex-direction:column;gap:10px;min-width:0}
+.col{gap:24px}
+.code{position:relative;background:var(--code-bg);border:1px solid var(--line);border-radius:4px;min-width:0}
+.code pre{margin:0;padding:10px 64px 10px 12px;overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.65}
+.code pre.tall{max-height:360px}
+.code button{position:absolute;top:6px;right:6px;font:500 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;
+  background:var(--sheet);color:var(--accent);border:1px solid var(--line);border-radius:3px;padding:2px 7px;cursor:pointer}
+.code button:focus-visible,summary:focus-visible{outline:2px solid var(--accent)}
+.c{color:var(--muted)}
+tr.expl td{background:color-mix(in srgb,var(--s1) 10%,transparent)}
+.charts .fig svg{min-width:300px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:22px 32px;margin:12px 0}.charts figure{margin:0;min-width:0}
+.code .k{color:var(--s0);font-weight:600}.code .y{color:var(--s1)}.code .s{color:var(--ok)}.code .d{color:var(--sig)}.code .z{color:var(--sh)}.code .p{color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent);font-size:12.5px;font-weight:500}
+details[open] summary{margin-bottom:8px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.p{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+figure{margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
+.fig{overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:720px;height:auto;color:var(--fg)}
+.fig svg.strip{min-width:480px}
+.fig svg.card{min-width:420px}
+figcaption{font-size:12.5px;color:var(--muted);max-width:90ch}
+.shard-note{background:var(--s0-bg);border-left:3px solid var(--s0);padding:14px 18px;display:flex;flex-direction:column;gap:6px;border-radius:0 4px 4px 0}
+.shard-note p{color:var(--fg)}
+.lab{display:grid;grid-template-columns:300px 1fr;gap:16px 36px;padding-top:20px;border-top:1px solid var(--line)}
+.lab:first-of-type{border-top:0;padding-top:0}
+.notes{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cmds{display:flex;flex-direction:column;gap:10px;min-width:0}
+.where{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.where .tag{text-transform:none;letter-spacing:0;padding:1px 6px}
+.notice{font-size:13px;color:var(--fg);border-left:2px solid var(--ok);padding-left:10px}
+.warn{font-size:13px;color:var(--fg);border-left:2px solid var(--sig);padding-left:10px}
+ol.seq{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:var(--fg);font-size:13px}
+ol.seq li::marker{font-family:var(--mono);color:var(--accent);font-size:11px}
+.span{grid-column:1/-1}
+.tree td{white-space:normal}
+.tree td:first-child{font-family:var(--mono);font-size:12px;white-space:nowrap;color:var(--fg)}
+.tree td .g{color:var(--muted)}
+.tag{font-family:var(--mono);font-size:11px;font-weight:500;padding:2px 6px;text-align:center;border-radius:3px;height:fit-content;border:1px solid currentColor}
+.t0{color:var(--s0)} .t1{color:var(--s1)} .tsh{color:var(--sh)} .tsig{color:var(--sig)} .tany{color:var(--muted)}
+.tradeoffs{display:flex;flex-direction:column;gap:12px}
+.tradeoffs h4{font-family:var(--display);font-style:italic;font-weight:600;font-size:19px;margin:0}
+.tradeoffs ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;color:var(--fg)}
+.tradeoffs li span{display:block;color:var(--muted);font-size:12.5px}
+.to-good,.to-bad{gap:10px!important;padding:14px 18px;border-radius:4px}
+.notes a{color:var(--accent)}
+.beyond td{white-space:normal;min-width:120px}
+.beyond td:first-child{font-weight:600;white-space:nowrap;min-width:0}
+.chip{font-family:var(--mono);font-size:10.5px;padding:1px 7px;border-radius:9px}
+.chip.yes{background:var(--ok-bg);color:var(--ok)} .chip.no{background:var(--code-bg);color:var(--muted);border:1px solid var(--line)}
+.logmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.logmodes>div{background:var(--code-bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.logmodes h4{margin:0;font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:500;letter-spacing:.04em}
+.logmodes pre{margin:0;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--fg);overflow-x:auto}
+.logmodes p{font-size:12px}
+.step .lead a,.notes a{color:var(--accent)}
+@media (max-width:860px){.logmodes{grid-template-columns:1fr}}
+.toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:20px 28px;border:1px solid var(--line);border-radius:4px;padding:18px 22px;background:var(--code-bg)}
+.toc h4{margin:0 0 6px;font-family:var(--display);font-style:italic;font-weight:600;font-size:18px}
+.toc h4 a{color:var(--fg);text-decoration:none}
+.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.toc li a{color:var(--muted);text-decoration:none;font-size:12.5px;display:flex;gap:8px;line-height:1.4}
+.toc li a:hover,.toc li a:focus-visible{color:var(--accent);text-decoration:underline}
+.toc .tn{font-family:var(--mono);font-size:11px;color:var(--accent);min-width:22px;flex:none;padding-top:1px}
+[id]{scroll-margin-top:16px}
+@media (max-width:860px){.toc{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.toc{grid-template-columns:1fr}}
+:root{--s0-strong:#1d5c9e;--sig-strong:#9c5414;--sh-strong:#146d76;--ok-strong:#1e7a4c;--bad-strong:#b3261e;--on-strong:#ffffff}
+.shard-note{--bar:var(--s0-strong);border-left:3px solid var(--bar)!important;overflow:hidden}
+.note-title{margin:-14px -18px 6px;padding:8px 18px;background:var(--bar);color:var(--on-strong);font-family:var(--display);font-style:italic;font-weight:600;font-size:19px;line-height:1.2;letter-spacing:.005em}
+.note-title code{color:var(--on-strong)}
+h1,.part>h2,h3,h4,.toc h4,.note-title,.tradeoffs h4,.logmodes h4{font-variant-caps:small-caps;font-feature-settings:"smcp" 1,"c2sc" 0;font-style:normal!important;letter-spacing:.035em}
+h1{letter-spacing:.02em}
+svg text[font-style="italic"]{font-variant-caps:small-caps;font-style:normal;letter-spacing:.03em}
+h3 .n,.logmodes h4{font-variant-caps:normal;font-feature-settings:normal;letter-spacing:.04em}
+:root{--sage:#5f7a5c;--rose:#a35d6a;--lav:#6d6597;--apricot:#a3653a;--euc:#4d7775;--mauve:#7e5a7e;--sage-t:#eef2ec;--rose-t:#f7ecee;--lav-t:#efedf6;--apricot-t:#f8efe6;--euc-t:#eaf2f1;--mauve-t:#f4ecf3;}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sage-t:#1d251c;--rose-t:#2b1d21;--lav-t:#221f2e;--apricot-t:#2c2219;--euc-t:#1a2625;--mauve-t:#271d27;}}
+:root[data-theme="dark"]{--sage-t:#1d251c;--rose-t:#2b1d21;--lav-t:#221f2e;--apricot-t:#2c2219;--euc-t:#1a2625;--mauve-t:#271d27;}
+#chained-note{--bar:var(--lav);background:var(--lav-t)!important}
+#signed-bps{--bar:var(--apricot);background:var(--apricot-t)!important}
+#internalise{--bar:var(--euc);background:var(--euc-t)!important}
+#bookstate{--bar:var(--mauve);background:var(--mauve-t)!important}
+#inband{--bar:var(--rose);background:var(--rose-t)!important}
+.to-good{background:var(--sage-t)!important;border-left:3px solid var(--sage)!important} .to-good h4{color:var(--sage)}
+.to-bad{background:var(--rose-t)!important;border-left:3px solid var(--rose)!important} .to-bad h4{color:var(--rose)}
+.to-good,.to-bad{display:flex;flex-direction:column}
+.to-good h4,.to-bad h4{margin:0 0 2px;font-family:var(--display);font-size:17px}
+.titleblock{display:flex;flex-direction:column;gap:6px}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.trilogy{font-size:13.5px;color:var(--muted);max-width:640px}
+.trilogy b{color:var(--fg)}
+.trilogy a,.mnote a,footer a{color:var(--accent)}
+.byline{font-family:var(--mono);font-size:13px;color:var(--muted);letter-spacing:.02em;user-select:all}
+.sheet{hyphens:auto;-webkit-hyphens:auto}
+.abstract,p,li,figcaption{text-align:justify;text-justify:inter-word}
+.toc li,td p,.byline,.meta{text-align:left}
+h1 .subtitle{display:block;font-size:.34em;margin-top:10px;color:var(--muted);letter-spacing:.04em;font-style:italic}
+footer{border-top:1px solid var(--line);padding-top:14px;font-size:12.5px;color:var(--muted)}
+footer .ok{color:var(--ok);font-weight:600}
+@media (max-width:860px){.cols,.lab{grid-template-columns:1fr}.sheet{padding:28px 20px}.meta{text-align:left}h1{font-size:42px}}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.rule{display:flex;gap:14px;align-items:flex-start}
+.rule h4{margin:0 0 4px;font-family:var(--display);font-size:19px;font-weight:600}
+.rule p{margin:0}
+.rn{font-family:var(--display);font-size:30px;line-height:.95;color:var(--accent);min-width:34px;font-weight:600;font-variant-numeric:tabular-nums}
+.refs{display:flex;flex-direction:column;gap:14px}
+.refitem{display:grid;grid-template-columns:150px 1fr;gap:6px 18px;align-items:baseline}
+.refitem .rtag{font-family:var(--mono);font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:.05em}
+.refitem a{color:var(--fg);border-bottom:1px solid var(--line);text-decoration:none;word-break:break-word}
+.refitem a:hover{border-bottom-color:var(--accent)}
+.refitem p{font-size:12.5px;margin-top:3px}
+@media (max-width:620px){.refitem{grid-template-columns:1fr}}
+.meta a{color:var(--accent);text-decoration:none;border-bottom:1px solid currentColor}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:0;border-top-width:2px;border-top-style:solid;display:inline-block}
+.wide td{white-space:normal;vertical-align:top}
+.wide td:first-child{font-weight:600;white-space:nowrap}
+.wide code{font-size:11.5px;white-space:nowrap}
+.gloss{font-size:12px} .gloss th,.gloss td{padding:5px 7px}
+.gloss td:first-child{white-space:normal}
+.gloss td:nth-child(1){min-width:96px;width:11%} .gloss td:nth-child(2){min-width:170px;width:24%}
+.gloss td:nth-child(3){min-width:130px;width:18%} .gloss td:nth-child(4){min-width:150px;width:21%}
+.gloss td:nth-child(5){min-width:170px;width:26%}
+.gloss code{font-size:11px}
+.cheat{font-size:12px} .cheat th,.cheat td{padding:5px 7px}
+.cheat td:nth-child(1){min-width:104px;width:14%} .cheat td:nth-child(2){min-width:180px;width:27%}
+.cheat td:nth-child(3){min-width:140px;width:21%} .cheat td:nth-child(4){min-width:112px;width:16%}
+.cheat td:nth-child(5){min-width:140px;width:22%}
+.cheat td:nth-child(2){font-family:var(--mono);font-size:11.5px;color:var(--accent)}
+#nbbo{--bar:var(--rose);background:var(--rose-t)!important}
+.mistakes{display:grid;grid-template-columns:1fr 1fr;gap:16px 32px}
+.mistake{display:flex;gap:12px;align-items:flex-start}
+.mistake h4{margin:0 0 3px;font-family:var(--display);font-size:16.5px;font-weight:600;color:var(--rose)}
+.mistake p{margin:0;font-size:12.5px}
+.mistake .mn{font-family:var(--mono);font-size:12px;color:var(--rose);min-width:20px;flex:none;padding-top:3px;
+  font-variant-numeric:tabular-nums}
+@media (max-width:860px){.mistakes,.rules{grid-template-columns:1fr}}
+.companion{font-size:12.5px;color:var(--muted);border-left:2px solid var(--lav);padding-left:10px;max-width:640px}
+.companion a{color:var(--accent)}
+code,pre,th,h1,h2,h3,h4,.byline,.meta,.toc{hyphens:none;-webkit-hyphens:none}
+.themebtn,.expandbtn{font:inherit;font-size:11.5px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer}
+.themebtn:hover,.expandbtn:hover{color:var(--fg);border-color:var(--muted)}
+.themebtn:focus-visible,.expandbtn:focus-visible,.totop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.expandbtn{margin:0 0 10px}
+.totop{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:5;font-size:11.5px;
+  color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 11px;text-decoration:none;opacity:.9}
+.totop:hover{color:var(--fg)}
+@media print{.totop,.themebtn,.expandbtn,.copy{display:none!important}body{background:#fff}.sheet{border:0;box-shadow:none;max-width:none;margin:0;padding:0}
+  details.srcfile>.body{display:block}section{break-inside:auto}figure,.lab,.shard-note{break-inside:avoid}}
+/* source file panes */
+.srcfiles{display:flex;flex-direction:column;gap:10px}
+.srcfile{border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--sheet)}
+.srcfile>summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;gap:12px;align-items:baseline;color:var(--fg);font-size:13px}
+.srcfile>summary::-webkit-details-marker{display:none}
+.srcfile>summary::before{content:"▸";color:var(--muted);font-size:10px;flex:none;transform:translateY(-1px)}
+.srcfile[open]>summary::before{content:"▾"}
+.srcfile[open]>summary{border-bottom:1px solid var(--line)}
+.srcfile summary .fn{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600;flex:none}
+.srcfile summary .role{color:var(--muted);min-width:0}
+.srcfile summary .lc{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);flex:none}
+.srcfile .body{padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--code-bg)}
+.srcfile .desc{font-size:12.5px;color:var(--muted)}
+.srcfile .code{background:var(--sheet)}
+.srcfile .code pre{max-height:460px;overflow:auto}
+/* formulas (MathJax SVG) */
+.eq{color:var(--fg);overflow-x:auto;min-width:0}
+mjx-container{color:var(--fg)}
+mjx-container svg{max-width:100%}
+.formulas{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.fxrow{display:grid;grid-template-columns:1.1fr 1fr;gap:4px 26px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.fxrow:first-child{border-top:0;padding-top:0}
+.fxrow .lbl{grid-column:1/-1;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.fxrow .eq{min-width:0}
+.fxrow .code{min-width:0}
+@media (max-width:720px){.fxrow{grid-template-columns:1fr}}
+/* tufte-style margin notes */
+.annot>p,.annot>.lead,.annot>h3{max-width:640px}
+.mnote{float:right;clear:right;width:244px;margin:2px -300px 15px 0;font-family:var(--sans);font-size:11px;line-height:1.5;color:var(--muted);border-left:2px solid var(--line);padding-left:12px;text-align:left}
+.mnote b{color:var(--fg)}
+.annot figure{clear:both}
+@media (max-width:1180px){.annot>p,.annot>.lead,.annot>h3{max-width:none}
+  .mnote{float:right;clear:right;width:min(46%,260px);margin:4px 0 10px 20px;padding:9px 13px;border-left:3px solid var(--accent);background:var(--code-bg);border-radius:0 4px 4px 0;font-size:12px}}
+@media (max-width:560px){.annot .mnote{float:none;width:auto;margin:11px 0}}
+</style>
+
+<style>
+/* port-opt-stack: note colours for this document's callouts */
+#one-shape{--bar:var(--lav);background:var(--lav-t)!important}
+#units{--bar:var(--apricot);background:var(--apricot-t)!important}
+#handles{--bar:var(--euc);background:var(--euc-t)!important}
+#pr-stall{--bar:var(--rose);background:var(--rose-t)!important}
+#pr-backends{--bar:var(--mauve);background:var(--mauve-t)!important}
+.code pre[data-lang] .c{color:var(--muted)}
+/* Weights in Motion: sub-headings 1.1 … 1.7, and equations with labelled terms */
+.part h5.bar{font-family:var(--sans);font-size:15.5px;font-weight:600;margin:22px 0 6px;color:var(--fg);clear:none}.part h5.bar .n{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--accent);margin-right:9px;font-weight:500}
+.part h4.sub{font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.03em;font-weight:600;font-size:19px;margin:22px 0 6px;color:var(--fg)}
+.part h4.sub .n{font-family:"JetBrains Mono",monospace;font-variant-caps:normal;font-size:13px;color:var(--accent);margin-right:10px;letter-spacing:0}
+.eqfig{position:relative;margin:14px 0 22px;color:var(--fg)}
+.eqlabels{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:0;font-family:"Schibsted Grotesk",sans-serif;font-size:15px;color:var(--fg)}
+.eql{white-space:nowrap;position:relative}
+.eql i{display:inline-block;width:15px;height:15px;border-radius:50%;background:var(--c);opacity:.55;border:1.2px solid var(--fg);margin-left:7px;vertical-align:-2px}
+.eqmath{font-size:1.75em;padding:30px 0;overflow-x:auto;overflow-y:hidden}
+.eqmath svg rect[fill]{fill-opacity:.24}
+.eqarrows{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+</style>
+<style>
+/* mcmc-q: pseudo-code beside q */
+.pc{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--sheet)}
+.pchead,.pcrow{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr)}
+.pchead{background:var(--code-bg);border-bottom:1px solid var(--line)}
+.pchead>div{padding:8px 14px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.pchead code{text-transform:none}
+.pcrow{border-bottom:1px solid var(--line)}
+.pcrow:last-child{border-bottom:0}
+.pcrow .ln{font-family:var(--mono);font-size:11px;color:var(--accent);padding:11px 0 0 12px}
+.pcrow .ps{padding:9px 14px;font-family:var(--display);font-size:16.5px;line-height:1.45;color:var(--fg);border-right:1px solid var(--line);text-align:left;hyphens:none}
+.pcrow .ps .kw{font-family:var(--mono);font-size:13px;color:var(--s1);font-weight:500}
+.pcrow .ps.ind1{padding-left:34px}.pcrow .ps.ind2{padding-left:52px}
+.pcrow .code{border:0;border-radius:0;background:var(--code-bg);align-self:stretch}
+.pcrow .code pre{padding:10px 14px;font-size:12px}
+.pcrow .why{grid-column:2/-1;padding:0 14px 11px;font-size:12px;color:var(--muted);text-align:left;border-top:1px dashed var(--line);padding-top:7px}
+@media (max-width:760px){.pchead,.pcrow{grid-template-columns:28px 1fr}.pcrow .code,.pchead>div:last-child{grid-column:2}.pcrow .ps{border-right:0}}
+#logspace{--bar:var(--apricot);background:var(--apricot-t)!important}
+</style>
+<style>
+/* Chapter Three */
+.measured .fig svg{min-width:720px}
+table.num td{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px}
+/* the subtitle box */
+.subbox{display:block;width:fit-content;margin-top:14px;padding:10px 18px 12px;border:1.5px solid var(--accent);border-radius:4px;background:var(--s0-bg)}
+.subbox .subtitle{color:var(--accent)}
+.subbox .subtitle:first-child{margin-top:0}
+/* the notice at the top */
+.aibox{align-self:flex-start;background:#7a1f2b;color:#fff;font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:.03em;padding:7px 14px;border-radius:4px;margin-bottom:-14px}
+table.num td:first-child{font-family:var(--sans);font-size:12.5px}
+</style>
+
+</head><body>
+<div class="sheet">
+<header>
+  <div class="titleblock"><div class="kicker">Numerical Linear Algebra — From One Reflection to a Streaming Fit</div><h1>The Householder Transformation<span class="subbox"><span class="subtitle">QR and Least Squares in <span style="font-variant-caps:normal;font-feature-settings:normal">q/KDB+</span></span><span class="subtitle" style="font-size:.36em;margin-top:4px">A Regression That Survives Collinear Factors, and Updates Tick by Tick</span></span></h1><div class="byline">rohanshiloh@outlook.com</div></div>
+  <div class="meta">kdb+ 4.0 or later · KDB-X<br>pure q · no libraries<br>reflect · triangularise · stream<br><button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Theme: auto</button></div>
+</header>
+<p class="abstract">q's built-in regression, <code>lsq</code>, solves the normal equations. That squares the condition number of the problem, so when two regressors nearly agree, as a mid and a microprice do, it can lose every digit of the answer. The Householder transformation avoids this. It is a mirror: it reflects a column of data onto an axis without changing any length, and a few reflections turn a regression into a triangle that is solved by hand. This article builds it in about forty lines of q. It then uses the same reflection to update a regression as fills arrive, keeping one small matrix per symbol and none of the history.</p>
+
+<nav class="toc" id="contents" aria-label="Contents">
+  <div><h4><a href="#slowly">Explained Slowly</a></h4><ol><li><a href="#s-goal"><span class="tn">①</span>The Goal</a></li><li><a href="#s-mirror"><span class="tn">②</span>A Mirror</a></li><li><a href="#s-again"><span class="tn">③</span>Again, One Row Down</a></li><li><a href="#s-solve"><span class="tn">④</span>Read Off the Answer</a></li></ol></div>
+  <div><h4><a href="#maths">The Mathematics</a></h4><ol><li><a href="#m-refl"><span class="tn">1</span>The Reflection</a></li><li><a href="#m-v"><span class="tn">2</span>Choosing the Mirror</a></li><li><a href="#m-sign"><span class="tn">3</span>The Sign</a></li><li><a href="#m-qr"><span class="tn">4</span>QR and Least Squares</a></li><li><a href="#m-why"><span class="tn">5</span>Why Not lsq</a></li></ol></div>
+  <div><h4><a href="#algorithm">The Algorithm in q</a></h4><ol><li><a href="#pseudo"><span class="tn">⇆</span>Pseudo-code ↔ q</a></li><li><a href="#columns"><span class="tn">▥</span>A Table Is the Matrix</a></li></ol></div>
+  <div><h4><a href="#stream">Streaming</a></h4><ol><li><a href="#st-fold"><span class="tn">a</span>Fold In a Batch</a></li><li><a href="#st-merge"><span class="tn">b</span>Merge Partitions</a></li><li><a href="#st-forget"><span class="tn">c</span>Forget</a></li></ol></div>
+  <div><h4><a href="#source">Source &amp; Run</a></h4><ol><li><a href="#src-hh">hh.q</a></li><li><a href="#src-dump">dump.q</a></li><li><a href="#run">Run It</a></li></ol></div>
+  <div class="toc-labs"><h4><a href="#labs">Labs</a></h4><ol><li><a href="#lab-a1"><span class="tn">A1</span>One Reflection</a></li><li><a href="#lab-a2"><span class="tn">A2</span>A Matrix to a Triangle</a></li><li><a href="#lab-b1"><span class="tn">B1</span>Slippage on a Table</a></li><li><a href="#lab-b2"><span class="tn">B2</span>Mid and Microprice</a></li><li><a href="#lab-c1"><span class="tn">C1</span>A Hundred Batches</a></li><li><a href="#lab-c2"><span class="tn">C2</span>Impact That Changes</a></li></ol></div>
+  <div><h4><a href="#mistakes">Mistakes &amp; Choices</a></h4><ol><li><a href="#mistakes"><span class="tn">·</span>Six mistakes</a></li><li><a href="#which"><span class="tn">?</span>Which solver?</a></li><li><a href="#references"><span class="tn">·</span>References</a></li></ol></div>
+</nav>
+
+<section class="part annot" id="slowly">
+  <h2>Explained Slowly</h2>
+  <p class="lead">The idea first, without formulas. <a href="#maths">The Mathematics</a> says it again properly.</p>
+  <h3 id="s-goal"><span class="n">①</span>The Goal</h3>
+  <p><span class="mnote"><b>The name for it.</b> Fitting by the smallest sum of squared misses is <i>least squares</i>.</span>Ten thousand fills, and three things that might explain the slippage on each: a constant, the spread, and the size relative to volume. We want one weight for each, so that the weighted sum misses the real slippage by as little as possible. That is ten thousand equations in three unknowns. If they were three equations, each with one unknown fewer than the last, anyone could solve them: the last gives one weight, the one above it then gives the next, and so on up. The goal is to turn the first problem into the second.</p>
+  <h3 id="s-mirror"><span class="n">②</span>A Mirror</h3>
+  <p><span class="mnote"><b>The name for it.</b> The mirror is a <i>Householder reflection</i>, after Alston Householder, who published it in four pages in 1958.</span>Think of a column of ten thousand numbers as one arrow. Put up a mirror, tilted so that the arrow's reflection lies exactly along the first axis. The reflection is as long as the arrow, but it has only one non-zero entry: the first. Now reflect every other column, and the slippage, in the same mirror. A mirror changes no lengths and no angles, so the best weights are the same before and after.</p>
+  <figure id="fig-mirror"><div class="fig"><svg viewBox="0 0 960 335" role="img" aria-label="The arrow (3,4) reflected across a mirror line to (-5,0)"><defs><marker id="h0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--s0)"/></marker><marker id="h1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--s1)"/></marker><marker id="h2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--sig)"/></marker></defs><line x1="158.0" y1="270.0" x2="802.0" y2="270.0" stroke="var(--line)" stroke-width="1.2" /><line x1="480.0" y1="316.0" x2="480.0" y2="21.6" stroke="var(--line)" stroke-width="1.2" /><line x1="503.0" y1="316.0" x2="360.4" y2="30.8" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="7 5"/><text x="353.5" y="35.4" text-anchor="end" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--muted)" >the mirror</text><line x1="618.0" y1="86.0" x2="250.0" y2="270.0" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 4"/><line x1="480.0" y1="270.0" x2="618.0" y2="86.0" stroke="var(--s0)" stroke-width="3" marker-end="url(#h0)"/><text x="630.0" y="86.0" text-anchor="start" font-size="15" font-family="JetBrains Mono,monospace" fill="var(--s0)" >x = (3, 4)</text><line x1="480.0" y1="270.0" x2="250.0" y2="270.0" stroke="var(--s1)" stroke-width="3" marker-end="url(#h1)"/><text x="250.0" y="296.0" text-anchor="middle" font-size="15" font-family="JetBrains Mono,monospace" fill="var(--s1)" >Hx = (−5, 0)</text><line x1="480.0" y1="270.0" x2="590.4" y2="214.8" stroke="var(--sig)" stroke-width="2.2" marker-end="url(#h2)"/><text x="600.4" y="219.8" text-anchor="start" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--sig)" >direction of v = (1, 0.5)</text></svg></div><figcaption><b>Fig. 1 — One reflection.</b> The arrow x = (3, 4) has length 5. The dashed line is the mirror; v is perpendicular to it. The reflection, Hx = (−5, 0), has the same length and a zero where the 4 was. A mirror at the other angle would send x to (+5, 0); <a href="#m-sign">the sign</a> says why we choose the far one.</figcaption></figure>
+  <h3 id="s-again"><span class="n">③</span>Again, One Row Down</h3>
+  <p>The first column is now finished: one number and then zeros. Leave the first row alone and do the same to what is left, with a smaller mirror. Each mirror clears one more column below the diagonal. Three columns need three mirrors, however many rows there are.</p>
+  <figure id="fig-stairs"><div class="fig"><svg viewBox="0 0 960 262" role="img" aria-label="A six by three matrix with y reduced to a triangle in three reflections"><text x="101.0" y="26.0" text-anchor="middle" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--fg)" >A | y</text><rect x="30" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="45.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="64" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="79.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="98" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="113.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="138" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="153.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="30" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="45.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="64" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="79.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="98" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="113.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="138" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="153.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="30" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="45.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="64" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="79.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="98" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="113.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="138" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="153.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="30" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="45.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="64" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="79.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="98" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="113.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="138" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="153.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="30" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="45.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="64" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="79.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="98" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="113.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="138" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="153.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="30" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="45.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="64" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="79.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="98" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="113.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="138" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="153.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><text x="222.0" y="146.0" text-anchor="middle" font-size="22" font-family="JetBrains Mono,monospace" fill="var(--muted)" >→</text><text x="341.0" y="26.0" text-anchor="middle" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--fg)" >after H₁</text><rect x="270" y="44" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="285.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="304" y="44" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="319.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="338" y="44" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="353.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="378" y="44" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="393.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="270" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="304" y="78" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="319.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="338" y="78" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="353.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="378" y="78" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="393.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="270" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="304" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="319.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="338" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="353.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="378" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="393.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="270" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="304" y="146" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="319.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="338" y="146" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="353.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="378" y="146" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="393.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="270" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="304" y="180" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="319.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="338" y="180" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="353.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="378" y="180" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="393.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="270" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="304" y="214" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="319.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="338" y="214" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="353.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="378" y="214" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="393.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><text x="462.0" y="146.0" text-anchor="middle" font-size="22" font-family="JetBrains Mono,monospace" fill="var(--muted)" >→</text><text x="581.0" y="26.0" text-anchor="middle" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--fg)" >after H₂</text><rect x="510" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="525.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="544" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="559.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="578" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="593.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="618" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="633.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="510" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="544" y="78" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="559.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="578" y="78" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="593.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="618" y="78" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="633.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="510" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="544" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="578" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="593.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="618" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="633.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="510" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="544" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="578" y="146" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="593.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="618" y="146" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="633.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="510" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="544" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="578" y="180" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="593.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="618" y="180" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="633.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><rect x="510" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="544" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="578" y="214" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="593.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >×</text><rect x="618" y="214" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="633.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >y</text><text x="702.0" y="146.0" text-anchor="middle" font-size="22" font-family="JetBrains Mono,monospace" fill="var(--muted)" >→</text><text x="821.0" y="26.0" text-anchor="middle" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--fg)" >after H₃</text><rect x="750" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="765.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="784" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="799.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="818" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="833.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="858" y="44" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="873.5" y="64.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >d</text><rect x="750" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="784" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="799.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="818" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="833.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="858" y="78" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><text x="873.5" y="98.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >d</text><rect x="750" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="784" y="112" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="818" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="833.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><rect x="858" y="112" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="873.5" y="132.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >d</text><rect x="750" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="784" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="818" y="146" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="858" y="146" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="873.5" y="166.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >e</text><rect x="750" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="784" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="818" y="180" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="858" y="180" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="873.5" y="200.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >e</text><rect x="750" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="784" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="818" y="214" width="31" height="31" rx="3" fill="none" stroke="var(--line)"/><rect x="858" y="214" width="31" height="31" rx="3" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="873.5" y="234.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--s1)" >e</text></svg></div><figcaption><b>Fig. 2 — Three mirrors, one triangle.</b> Shaded cells are what each mirror changes; blank cells are zero. The last column is y, the slippage, carried along. After three mirrors the top three rows hold the triangle, and the rows below hold only what no weights could explain.</figcaption></figure>
+  <h3 id="s-solve"><span class="n">④</span>Read Off the Answer</h3>
+  <p>The top three rows are the easy problem, solved from the bottom up. The rows below them have zeros against every weight, so no choice of weights can change them: they are the residual, and their squares add up to the error of the fit.</p>
+</section>
+
+<section class="part annot" id="maths">
+  <h2>The Mathematics</h2>
+  <h3 id="m-refl"><span class="n">1</span>The Reflection</h3>
+  <p>Take any vector \(v\). The part of \(x\) along \(v\) is \(v\,(v^\top x)/(v^\top v)\). Subtract it once and \(x\) lands on the mirror, the plane perpendicular to \(v\). Subtract it twice and \(x\) comes out the other side:</p>
+  <div class="eq">\[ Hx = x-\tau\,v\,(v^\top x),\qquad \tau=\frac{2}{v^\top v},\qquad H = I-\tau\,vv^\top . \]</div>
+  <p><span class="mnote"><b>Never build H.</b> For ten thousand rows it has a hundred million entries. Applying it needs one dot product and one subtraction.</span>\(H\) is symmetric, and reflecting twice gets you back, so \(H^\top H = H^2 = I\). That is the definition of orthogonal, and why lengths survive: \(\|Hx\|^2 = x^\top H^\top H x=\|x\|^2\).</p>
+  <h5 class="bar" id="m-matrix">The matrix, written out</h5>
+  <p>On a small example it is worth building once, to see it. Take Fig. 1's mirror, \(v=(1,\tfrac12)\). Then \(v^\top v=\tfrac54\), so \(\tau=1.6\), and</p>
+  <div class="eq">\[ H=\begin{pmatrix}1&0\\0&1\end{pmatrix}-1.6\begin{pmatrix}1&0.5\\0.5&0.25\end{pmatrix}=\begin{pmatrix}-0.6&-0.8\\-0.8&0.6\end{pmatrix},\qquad H\begin{pmatrix}3\\4\end{pmatrix}=\begin{pmatrix}-5\\0\end{pmatrix}. \]</div>
+  <p>In q, the outer product \(vv^\top\) is <code>v*\:v</code>, so the definition is one line:</p>
+  <div class="code"><pre>q)H:{.hh.eye[count x]-(2%x mmu x)*x*\:x}   / I - 2vv'/v'v, v a float vector
+q)H[1 .5]                                  / (-.6 -.8; -.8 .6)
+q)H[1 .5] mmu 3 4f                         / -5 0
+q)H[1 .5] mmu H 1 .5                       / the identity: twice is nothing</pre></div>
+  <p>All of this is for real vectors, which market data always is. Complex ones need a <a href="https://mathworld.wolfram.com/HouseholderMatrix.html">more careful formula</a>.</p>
+  <h3 id="m-v"><span class="n">2</span>Choosing the Mirror</h3>
+  <p>We want \(Hx=\beta e_1\): a number \(\beta\), then zeros. Lengths survive, so \(\beta=\pm\|x\|\). A mirror is perpendicular to the line joining an object to its image, so \(v = x-\beta e_1\): just \(x\) with its first entry changed. Dividing by that entry, so \(v\) starts with 1, gives the form LAPACK uses. With \(\alpha=x_1\):</p>
+  <div class="eq">\[ v=\Big(1,\ \frac{x_2}{\alpha-\beta},\ \ldots,\ \frac{x_m}{\alpha-\beta}\Big),\qquad \tau=\frac{\beta-\alpha}{\beta}. \]</div>
+  <p>For \(x=(3,4)\): \(\beta=-5\), \(v=(1,\tfrac48)=(1,0.5)\), \(\tau=\tfrac{-8}{-5}=1.6\). Check: \(v^\top x=5\), so \(Hx=(3,4)-1.6\cdot5\cdot(1,0.5)=(-5,0)\).</p>
+  <h3 id="m-sign"><span class="n">3</span>The Sign</h3>
+  <p>Both signs of \(\beta\) work on paper. In floating point, take the one opposite to \(\alpha\). For \(x=(1,10^{-9})\), \(\|x\|\) rounds to exactly 1, so with \(\beta=+1\) the divisor \(\alpha-\beta\) is 0. With \(\beta=-1\) it is 2. The opposite sign turns a subtraction of near-equal numbers into an addition.</p>
+  <h3 id="m-qr"><span class="n">4</span>QR and Least Squares</h3>
+  <p>Apply the mirrors in turn to the \(m\times n\) matrix \(A\), \(m\ge n\). The product of them all is an orthogonal \(Q^\top\), and what is left is upper triangular:</p>
+  <div class="eq">\[ H_n\cdots H_2H_1\,A=Q^\top A=\begin{pmatrix}R\\0\end{pmatrix},\qquad Q^\top y=\begin{pmatrix}d\\e\end{pmatrix}, \]</div>
+  <div class="eq">\[ \|y-Ab\|^2=\|Q^\top y-Q^\top Ab\|^2=\|d-Rb\|^2+\|e\|^2. \]</div>
+  <p><span class="mnote"><b>Standard errors too.</b> \((A^\top A)^{-1}=R^{-1}R^{-\top}\), so each coefficient's variance is \(\hat\sigma^2\) times the sum of squares of a row of \(R^{-1}\).</span>The first term is zero when \(Rb=d\), solved from the bottom up. The second does not involve \(b\): it is the residual sum of squares, and comes free.</p>
+  <h3 id="m-why"><span class="n">5</span>Why Not lsq</h3>
+  <p><a href="https://code.kx.com/ref/lsq">KX's documentation</a> says <code>lsq</code> solves the normal equations by Cholesky: \(A^\top A\,b=A^\top y\). Forming \(A^\top A\) squares the <i>condition number</i> \(\kappa\), which measures how far rounding errors are magnified. A float carries about 16 digits. Very roughly, with a small residual, QR loses \(\log_{10}\kappa\) of them and the normal equations lose twice as many. At \(\kappa=10^8\), QR keeps half its digits and the normal equations may keep none.</p>
+  <figure id="fig-cond"><div class="fig"><svg viewBox="0 0 960 356" role="img" aria-label="Slope error against epsilon: normal equations climb past 1 by 1e-5, Householder stays near 1e-9"><line x1="95.0" y1="62.4" x2="885.0" y2="62.4" stroke="var(--line)" stroke-width="1" /><text x="86.0" y="66.4" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >1</text><line x1="95.0" y1="119.2" x2="885.0" y2="119.2" stroke="var(--line)" stroke-width="1" /><text x="86.0" y="123.2" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font−size="9">-4</tspan></text><line x1="95.0" y1="176.0" x2="885.0" y2="176.0" stroke="var(--line)" stroke-width="1" /><text x="86.0" y="180.0" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font−size="9">-8</tspan></text><line x1="95.0" y1="232.8" x2="885.0" y2="232.8" stroke="var(--line)" stroke-width="1" /><text x="86.0" y="236.8" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font−size="9">-12</tspan></text><line x1="95.0" y1="289.6" x2="885.0" y2="289.6" stroke="var(--line)" stroke-width="1" /><text x="86.0" y="293.6" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font−size="9">-16</tspan></text><text x="110.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >1</text><text x="186.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−1</tspan></text><text x="262.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−2</tspan></text><text x="338.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−3</tspan></text><text x="414.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−4</tspan></text><text x="490.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−5</tspan></text><text x="566.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−6</tspan></text><text x="642.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−7</tspan></text><text x="718.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−8</tspan></text><text x="794.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−9</tspan></text><text x="870.0" y="318.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >10<tspan dy="-5" font-size="9">−10</tspan></text><text x="490.0" y="344.0" text-anchor="middle" font-size="13" font-family="Schibsted Grotesk,sans-serif" fill="var(--muted)" >ε: how far the microprice can sit from the mid</text><text x="95.0" y="18.0" text-anchor="start" font-size="13" font-family="Schibsted Grotesk,sans-serif" fill="var(--muted)" >largest slope error</text><circle cx="110.0" cy="268.4" r="4" fill="var(--s0)"/><circle cx="186.0" cy="247.0" r="4" fill="var(--s0)"/><circle cx="262.0" cy="241.6" r="4" fill="var(--s0)"/><circle cx="338.0" cy="217.6" r="4" fill="var(--s0)"/><circle cx="414.0" cy="219.5" r="4" fill="var(--s0)"/><circle cx="490.0" cy="190.2" r="4" fill="var(--s0)"/><circle cx="566.0" cy="180.0" r="4" fill="var(--s0)"/><circle cx="642.0" cy="170.2" r="4" fill="var(--s0)"/><circle cx="718.0" cy="148.3" r="4" fill="var(--s0)"/><circle cx="794.0" cy="131.3" r="4" fill="var(--s0)"/><circle cx="870.0" cy="119.0" r="4" fill="var(--s0)"/><polyline points="110.0,268.4 186.0,247.0 262.0,241.6 338.0,217.6 414.0,219.5 490.0,190.2 566.0,180.0 642.0,170.2 718.0,148.3 794.0,131.3 870.0,119.0" fill="none" stroke="var(--s0)" stroke-width="2"/><circle cx="110.0" cy="196.2" r="4" fill="var(--bad)"/><circle cx="186.0" cy="177.0" r="4" fill="var(--bad)"/><circle cx="262.0" cy="171.1" r="4" fill="var(--bad)"/><circle cx="338.0" cy="115.4" r="4" fill="var(--bad)"/><circle cx="414.0" cy="83.0" r="4" fill="var(--bad)"/><circle cx="490.0" cy="51.2" r="4" fill="var(--bad)"/><text x="566.0" y="67.4" text-anchor="middle" font-size="20" font-family="JetBrains Mono,monospace" fill="var(--bad)" >×</text><polyline points="110.0,196.2 186.0,177.0 262.0,171.1 338.0,115.4 414.0,83.0 490.0,51.2" fill="none" stroke="var(--bad)" stroke-width="2"/><circle cx="642.0" cy="46.3" r="4" fill="var(--bad)"/><circle cx="718.0" cy="55.5" r="4" fill="var(--bad)"/><circle cx="794.0" cy="47.9" r="4" fill="var(--bad)"/><text x="870.0" y="67.4" text-anchor="middle" font-size="20" font-family="JetBrains Mono,monospace" fill="var(--bad)" >×</text><polyline points="642.0,46.3 718.0,55.5 794.0,47.9" fill="none" stroke="var(--bad)" stroke-width="2"/><text x="344.0" y="68.6" text-anchor="end" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--bad)" >normal equations</text><text x="586.0" y="218.3" text-anchor="start" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--s0)" >Householder</text></svg></div><figcaption><b>Fig. 3 — The same regression, two ways.</b> A noise-free y regressed on a constant, a mid near 100, and a microprice up to ε away from the mid; 1,000 rows. The true slopes are 2 and 3. Once the two prices agree to 10<sup>−5</sup>, the normal equations' slopes are wrong by 6, more than the slopes themselves; at 10<sup>−6</sup> the Cholesky fails outright (×). Householder's error there is 5 × 10<sup>−9</sup>. Computed in NumPy. <a href="#lab-b2">Lab B2</a> runs it in q.</figcaption></figure>
+  <p>For a well-conditioned fit the two agree, and <code>lsq</code>, which is compiled, should be faster. This is not a reason to stop using it. It is a reason to know when to.</p>
+</section>
+
+<section class="part" id="algorithm">
+  <h2>The Algorithm in q</h2>
+  <h3 id="pseudo"><span class="n">⇆</span>Pseudo-code ↔ q, Line by Line</h3>
+  <div class="pc">
+    <div class="pchead"><div></div><div>Pseudo-code: Householder QR</div><div>q · <code>.hh.house</code>, <code>.hh.step</code></div></div>
+    <div class="pcrow"><span class="ln">1</span><div class="ps">x = the first column left; α = x₁</div><div class="code"><pre>a:x 0; t:1_x</pre></div><div class="why">The tail <code>t</code> is what the mirror must turn to zeros.</div></div>
+    <div class="pcrow"><span class="ln">2</span><div class="ps">β = −sign(α) ‖x‖</div><div class="code"><pre>m:max abs x; n:m*sqrt sum u*u:x%m
+b:$[a&lt;0;n;neg n]</pre></div><div class="why">Not <code>signum</code>: that gives 0 at 0. Dividing by the largest entry first stops the squares overflowing.</div></div>
+    <div class="pcrow"><span class="ln">3</span><div class="ps">v = (1, x₂…ₘ / (α−β)); τ = (β−α)/β</div><div class="code"><pre>(1f,t%a-b;(b-a)%b;b)</pre></div><div class="why">Right to left: <code>t%a-b</code> is <code>t%(a-b)</code>.</div></div>
+    <div class="pcrow"><span class="ln">4</span><div class="ps">reflect every other column: c ← c − τ v (v·c)</div><div class="code"><pre>C-(tau*C mmu v)*\:v</pre></div><div class="why">The whole transformation. <code>C mmu v</code> is every column's dot product at once; <code>*\:v</code> spreads each back along v.</div></div>
+    <div class="pcrow"><span class="ln">5</span><div class="ps">row k of R = zeros, β, the top of each column</div><div class="code"><pre>((count s 2)#0f),h[2],first each D</pre></div><div class="why">The top row is finished: no later mirror touches it.</div></div>
+    <div class="pcrow"><span class="ln">6</span><div class="ps">drop that row; <span class="kw">repeat</span> n times</div><div class="code"><pre>1_'D
+.hh.step/[count C;(C;();();())]</pre></div><div class="why">Over with a count: no <code>while</code>, no index. The matrix shrinks by a row and a column each time.</div></div>
+  </div>
+  <h3 id="columns" style="margin-top:14px"><span class="n">▥</span>A Table Is the Matrix</h3>
+  <p class="lead">Householder works on columns. So does kdb+. Most q matrix code holds a list of rows and must <code>flip</code> a table to get one; here a matrix is a list of columns, and <code>t`spr`part</code> already is one. Nothing is transposed on the way in.</p>
+</section>
+
+<section class="part annot" id="stream">
+  <h2>Streaming</h2>
+  <p class="lead">In a tickerplant there is no finished matrix: there are always more rows. The reflection handles that with almost no new code.</p>
+  <h3 id="st-fold"><span class="n">a</span>Fold In a Batch</h3>
+  <p><span class="mnote"><b>The name for it.</b> On a stream this is <i>recursive least squares</i>, in its QR form. Split across machines it is <i>TSQR</i>, tall-skinny QR.</span>Put y beside the regressors as a last column and triangularise the lot. The resulting R is tiny, 4 × 4 for three regressors, and it holds everything least squares needs to know about every row so far. When a batch arrives, stack it underneath and triangularise again:</p>
+  <div class="eq">\[ \begin{pmatrix}A_1\\A_2\end{pmatrix}\ \longrightarrow\ \begin{pmatrix}R_1\\A_2\end{pmatrix}\ \longrightarrow\ R_{12}. \]</div>
+  <p>This works because \(R^\top R = A^\top A\): R carries the same information as the normal equations, without squaring. The state never grows. In exact arithmetic the answer is identical to refitting from the start.</p>
+  <div class="code"><pre>.hh.fold:{[R;C] (.hh.qr flip[R],'"f"$C)`R}</pre></div>
+  <h3 id="st-merge"><span class="n">b</span>Merge Partitions</h3>
+  <p>Two R's stack the same way. So each HDB date, or each shard, reduces its own rows to a 4 × 4, and the gateway folds those together. A regression over a year moves about 250 small matrices between processes, not a year of fills.</p>
+  <figure id="fig-tree"><div class="fig"><svg viewBox="0 0 960 250" role="img" aria-label="Left: tickerplant batches folded into one R. Right: date partitions reduced to Rs and merged"><defs><marker id="k0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs><text x="230.0" y="24.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--muted)" >the stream</text><text x="730.0" y="24.0" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--muted)" >the history</text><rect x="30" y="120" width="120" height="44" rx="4" fill="var(--code-bg)" stroke="var(--sh)"/><text x="90.0" y="146.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >tickerplant</text><line x1="152.0" y1="142.0" x2="206.0" y2="142.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><text x="180.0" y="132.0" text-anchor="middle" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--muted)" >batch</text><rect x="210" y="120" width="90" height="44" rx="4" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="255.0" y="146.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >fold</text><line x1="302.0" y1="142.0" x2="346.0" y2="142.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="350" y="120" width="90" height="44" rx="4" fill="var(--s1-bg)" stroke="var(--s1)"/><text x="395.0" y="146.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R 4×4</text><path d="M395 166 V206 H255 V168" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><text x="325.0" y="222.0" text-anchor="middle" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--muted)" >kept for the next batch</text><rect x="530" y="48" width="110" height="36" rx="4" fill="var(--code-bg)" stroke="var(--sh)"/><text x="585.0" y="70.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >date 1</text><line x1="642.0" y1="66.0" x2="676.0" y2="66.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="680" y="48" width="60" height="36" rx="4" fill="var(--s1-bg)" stroke="var(--s1)"/><text x="710.0" y="70.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><line x1="742.0" y1="66.0" x2="806.0" y2="135.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="530" y="98" width="110" height="36" rx="4" fill="var(--code-bg)" stroke="var(--sh)"/><text x="585.0" y="120.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >date 2</text><line x1="642.0" y1="116.0" x2="676.0" y2="116.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="680" y="98" width="60" height="36" rx="4" fill="var(--s1-bg)" stroke="var(--s1)"/><text x="710.0" y="120.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><line x1="742.0" y1="116.0" x2="806.0" y2="139.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="530" y="148" width="110" height="36" rx="4" fill="var(--code-bg)" stroke="var(--sh)"/><text x="585.0" y="170.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >date 3</text><line x1="642.0" y1="166.0" x2="676.0" y2="166.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="680" y="148" width="60" height="36" rx="4" fill="var(--s1-bg)" stroke="var(--s1)"/><text x="710.0" y="170.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><line x1="742.0" y1="166.0" x2="806.0" y2="143.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="530" y="198" width="110" height="36" rx="4" fill="var(--code-bg)" stroke="var(--sh)"/><text x="585.0" y="220.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >date 4</text><line x1="642.0" y1="216.0" x2="676.0" y2="216.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><rect x="680" y="198" width="60" height="36" rx="4" fill="var(--s1-bg)" stroke="var(--s1)"/><text x="710.0" y="220.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >R</text><line x1="742.0" y1="216.0" x2="806.0" y2="147.0" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#k0)"/><text x="659.0" y="40.0" text-anchor="middle" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--muted)" >fold</text><rect x="810" y="120" width="110" height="44" rx="4" fill="var(--s0-bg)" stroke="var(--s0)"/><text x="865.0" y="146.5" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--fg)" >merge</text></svg></div><figcaption><b>Fig. 4 — One operation, two uses.</b> Left: a subscriber folds each batch from the tickerplant into one R per symbol. Right: partitions are reduced in parallel with <code>peach</code>, and their R's merged. The HDB's R and the real-time R merge as well, which gives a fit over history and today.</figcaption></figure>
+  <h3 id="st-forget"><span class="n">c</span>Forget</h3>
+  <p>To let old fills fade, multiply R by \(\sqrt\lambda\), with \(\lambda\) just under 1, before each fold. Every past squared error is then weighted by \(\lambda\) per batch since. At \(\lambda=0.9\) the fit remembers about \(1/(1-\lambda)=10\) batches.</p>
+  <figure id="fig-forget"><div class="fig"><svg viewBox="0 0 960 346" role="img" aria-label="Fitted impact over 100 batches; forgetting follows the jump from 12 to 20, plain folding ends at 16"><line x1="80.0" y1="290.0" x2="872.0" y2="290.0" stroke="var(--line)" stroke-width="1" /><text x="70.0" y="294.0" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >8</text><line x1="80.0" y1="222.0" x2="872.0" y2="222.0" stroke="var(--line)" stroke-width="1" /><text x="70.0" y="226.0" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >12</text><line x1="80.0" y1="154.0" x2="872.0" y2="154.0" stroke="var(--line)" stroke-width="1" /><text x="70.0" y="158.0" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >16</text><line x1="80.0" y1="86.0" x2="872.0" y2="86.0" stroke="var(--line)" stroke-width="1" /><text x="70.0" y="90.0" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >20</text><line x1="80.0" y1="18.0" x2="872.0" y2="18.0" stroke="var(--line)" stroke-width="1" /><text x="70.0" y="22.0" text-anchor="end" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >24</text><text x="80.0" y="312.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >1</text><text x="280.0" y="312.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >26</text><text x="480.0" y="312.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >51</text><text x="680.0" y="312.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >76</text><text x="872.0" y="312.0" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--muted)" >100</text><text x="476.0" y="336.0" text-anchor="middle" font-size="13" font-family="Schibsted Grotesk,sans-serif" fill="var(--muted)" >batch</text><text x="80.0" y="14.0" text-anchor="start" font-size="13" font-family="Schibsted Grotesk,sans-serif" fill="var(--muted)" >impact coefficient</text><path d="M80 222H480V86H872" fill="none" stroke="var(--muted)" stroke-width="5" stroke-opacity=".35"/><polyline points="80.0,244.5 88.0,225.7 96.0,215.9 104.0,212.5 112.0,211.8 120.0,222.0 128.0,224.8 136.0,222.0 144.0,218.4 152.0,221.1 160.0,224.0 168.0,222.7 176.0,219.9 184.0,220.9 192.0,223.3 200.0,222.3 208.0,224.0 216.0,221.8 224.0,220.4 232.0,221.6 240.0,223.1 248.0,225.4 256.0,224.0 264.0,222.7 272.0,222.4 280.0,223.7 288.0,223.8 296.0,226.2 304.0,225.6 312.0,224.9 320.0,224.7 328.0,225.0 336.0,224.7 344.0,221.5 352.0,223.0 360.0,226.0 368.0,224.1 376.0,223.4 384.0,221.1 392.0,219.7 400.0,221.8 408.0,222.3 416.0,223.0 424.0,222.4 432.0,221.6 440.0,221.0 448.0,219.8 456.0,222.1 464.0,223.3 472.0,220.5 480.0,209.5 488.0,195.4 496.0,181.4 504.0,170.4 512.0,160.9 520.0,157.4 528.0,151.2 536.0,143.2 544.0,135.3 552.0,131.9 560.0,129.3 568.0,124.1 576.0,118.2 584.0,115.7 592.0,114.6 600.0,110.9 608.0,109.8 616.0,105.7 624.0,102.5 632.0,101.9 640.0,101.6 648.0,102.2 656.0,99.7 664.0,97.3 672.0,95.9 680.0,96.2 688.0,95.5 696.0,96.9 704.0,95.7 712.0,94.4 720.0,93.7 728.0,93.5 736.0,92.7 744.0,89.2 752.0,90.3 760.0,92.9 768.0,90.8 776.0,89.8 784.0,87.3 792.0,85.7 800.0,87.5 808.0,87.9 816.0,88.4 824.0,87.7 832.0,86.7 840.0,86.1 848.0,84.7 856.0,86.9 864.0,88.1 872.0,85.2" fill="none" stroke="var(--sig)" stroke-width="2"/><polyline points="80.0,244.5 88.0,226.7 96.0,217.6 104.0,214.2 112.0,213.3 120.0,221.0 128.0,223.2 136.0,221.4 144.0,219.0 152.0,220.7 160.0,222.6 168.0,221.9 176.0,220.3 184.0,220.9 192.0,222.1 200.0,221.7 208.0,222.6 216.0,221.6 224.0,221.0 232.0,221.5 240.0,222.1 248.0,223.1 256.0,222.7 264.0,222.2 272.0,222.1 280.0,222.6 288.0,222.7 296.0,223.5 304.0,223.4 312.0,223.3 320.0,223.3 328.0,223.4 336.0,223.4 344.0,222.5 352.0,222.9 360.0,223.7 368.0,223.3 376.0,223.1 384.0,222.5 392.0,222.2 400.0,222.6 408.0,222.7 416.0,222.8 424.0,222.7 432.0,222.5 440.0,222.4 448.0,222.1 456.0,222.5 464.0,222.8 472.0,222.2 480.0,220.0 488.0,217.1 496.0,214.1 504.0,211.5 512.0,209.0 520.0,207.6 528.0,205.6 536.0,203.2 544.0,200.9 552.0,199.2 560.0,197.7 568.0,195.7 576.0,193.7 584.0,192.1 592.0,190.8 600.0,189.1 608.0,187.7 616.0,185.9 624.0,184.3 632.0,183.1 640.0,181.9 648.0,180.9 656.0,179.5 664.0,178.0 672.0,176.9 680.0,175.8 688.0,174.7 696.0,173.9 704.0,172.7 712.0,171.6 720.0,170.5 728.0,169.5 736.0,168.6 744.0,167.2 752.0,166.5 760.0,165.9 768.0,164.8 776.0,163.8 784.0,162.7 792.0,161.7 800.0,161.1 808.0,160.3 816.0,159.6 824.0,158.8 832.0,157.9 840.0,157.1 848.0,156.2 856.0,155.7 864.0,155.2 872.0,154.2" fill="none" stroke="var(--s0)" stroke-width="2"/><text x="872.0" y="178.0" text-anchor="end" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--s0)" >no forgetting</text><text x="872.0" y="56.0" text-anchor="end" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--sig)" >λ = 0.9</text></svg></div><figcaption><b>Fig. 5 — Impact that changes.</b> The fitted coefficient on √participation, over 100 batches of 100 fills. The true value (grey) jumps from 12 to 20 halfway. Without forgetting, the fit ends at 16.0, the average of the two. With λ = 0.9 it reaches 19.1 twenty batches after the jump, and is noisier throughout. Computed in NumPy; <a href="#lab-c2">Lab C2</a>.</figcaption></figure>
+</section>
+
+<section class="part" id="source">
+  <h2>The Source</h2>
+  <button class="expandbtn" id="expandbtn" type="button">Expand all files</button>
+  <div class="srcfiles">
+    <details class="srcfile" id="src-hh"><summary><span class="fn">hh.q</span><span class="role">reflection, QR, least squares, streaming</span><span class="lc">59 lines</span></summary><div class="body"><div class="code"><pre>/ hh.q — the Householder transformation in q: reflect, triangularise, solve, stream.
+/ A matrix here is a list of COLUMNS, as a kdb+ table already is: t`a`b`c is a matrix, with no flip.
+/ R, the triangle that comes out, is the exception: a list of rows, as it prints.
+/ Dot products use mmu, not wsum or sum: those skip nulls, and would hide a singular matrix.
+/ Load: q hh.q        Test: q dump.q
+
+/ ======================= one reflection =======================
+/ house x: (v; tau; beta) such that x - tau*v*(v.x) is beta,0 0 0 …   v starts with 1; |beta| is the length of x
+.hh.house:{[x] a:x 0; t:1_x;
+  if[all 0f=t; :(1f,t;0f;a)];                                / already flat: nothing to reflect
+  m:max abs x; n:m*sqrt sum u*u:x%m;                         / length, scaled so squares cannot overflow
+  b:$[a&lt;0;n;neg n];                                          / the sign opposite a, so a-b never cancels
+  (1f,t%a-b;(b-a)%b;b)}
+.hh.refl:{[v;tau;C] C-(tau*C mmu v)*\:v}                     / reflect every column of C, at once
+
+/ ======================= QR =======================
+/ The state is (columns left; the v's; the taus; R so far). Each step eats one column and one row.
+.hh.step:{[s] C:s 0; h:.hh.house C 0;
+  D:$[1&lt;count C;.hh.refl[h 0;h 1;1_C];()];
+  (1_'D;s[1],enlist h 0;s[2],h 1;s[3],enlist((count s 2)#0f),h[2],first each D)}
+.hh.qr:{[C] C:"f"$C; if[count[C]&gt;count C 0;'"qr: more columns than rows"];
+  `V`T`R!1 _ .hh.step/[count C;(C;();();())]}
+.hh.hit:{[y;k;v;t] u:k _ y; (k#y),u-v*t*v mmu u}             / reflector k acts on y from row k down
+.hh.qty:{[f;y] .hh.hit/[y;til count f`T;f`V;f`T]}            / Q'y: the reflections, in order
+.hh.qy:{[f;y] .hh.hit/[y;reverse til count f`T;reverse f`V;reverse f`T]} / Qy: the same, backwards
+.hh.q:{[f] .hh.qy[f]each{@[x#0f;y;:;1f]}[count f[`V]0]each til count f`T} / Q's columns, if you must
+
+/ ======================= least squares =======================
+.hh.bsub:{[R;b] n:count b;                                   / solve Rx = b from the bottom row up
+  {[R;b;x;i] x[i]:(b[i]-R[i] mmu x)%R[i;i]; x}[R;b]/[n#0f;reverse til n]}
+.hh.eye:{(2#x)#1f,x#0f}
+.hh.fit:{[C;y] f:.hh.qr C; n:count C; d:.hh.qty[f;"f"$y]; e:n _ d;
+  b:.hh.bsub[f`R;n#d]; rss:e mmu e;                          / the rows below n are the residual
+  Ri:.hh.bsub[f`R]each .hh.eye n;
+  `b`se`rss!(b;sqrt(rss%count[y]-n)*sum Ri*Ri;rss)}
+.hh.ls:{[C;y] .hh.fit[C;y]`b}
+.hh.lm:{[t;y;xs] xs,:(); r:.hh.fit[enlist[count[t]#1f],t xs;t y];
+  ([] name:`const,xs; b:r`b; se:r`se; tval:r[`b]%r`se)}
+
+/ ======================= streaming =======================
+/ Keep only R of (X|y): k by k, for ever. New rows go under it, and the stack is triangularised again.
+.hh.new:{(2#x)#0f}
+.hh.fold:{[R;C] (.hh.qr flip[R],'"f"$C)`R}                   / fold a batch (columns, y last) into R
+.hh.merge:{[A;B] .hh.fold[A;flip B]}                         / two R's into one: for peach and for gateways
+.hh.coef:{[R] n:count[R]-1; .hh.bsub[n#'n#R;n#R[;n]]}
+.hh.rss:{x*x:last last x}                                    / the corner, squared
+
+/ ======================= a tickerplant subscriber =======================
+.hh.S:(enlist`)!enlist(::)                                  / sym -&gt; its R, after a sentinel row
+.hh.lam:1f                                                   / forgetting per batch; 1 forgets nothing
+.hh.feat:{[x] (count[x]#1f;x`spr;sqrt x`part;x`slip)}        / const, spread, root participation | slippage
+.hh.on:{[s;C] .hh.S[s]:.hh.fold[sqrt[.hh.lam]*$[s in key .hh.S;.hh.S s;.hh.new count C];C];}
+.hh.upd:{[x] g:group x`sym; {[x;s;i] .hh.on[s;.hh.feat x i]}[x]'[key g;value g];}
+
+/ ======================= lab data: no random numbers, so every machine gets the same digits =======
+.hh.u:{[a;n] (a*1+til n) mod 1f}                             / multiples of an irrational, mod 1: evenly spread
+.hh.sim:{[n;k] s:1+4*.hh.u[sqrt 2;n]; p:.2*.hh.u[sqrt 3;n];
+  ([] sym:n#`ABC; spr:s; part:p; slip:.2+(.5*s)+(k*sqrt p)+6*.hh.u[sqrt 5;n]-.5)}
+.hh.near:{[e;n] m:100+.hh.u[sqrt 2;n]; (n#1f;m;m+e*.hh.u[sqrt 3;n])} / const, mid, microprice: e apart</pre></div></div></details>
+    <details class="srcfile" id="src-dump"><summary><span class="fn">dump.q</span><span class="role">eighteen tests, then timings</span><span class="lc">49 lines</span></summary><div class="body"><div class="code"><pre>/ dump.q — the tests. One line each, PASS or FAIL, then timings; dumpResults.txt keeps them.
+/ Run: q dump.q
+system"l hh.q";
+.t.L:(); .t.F:0;
+.t.out:{-1 x; .t.L,:enlist x;}
+.t.run:{[name;f;tol] r:@[{(1b;x[])};f;{(0b;x)}]; e:$[r 0;"f"$r 1;0w]; p:e&lt;=tol; .t.F+:not p;
+  .t.out(52$name),(-14$string e),(-9$string tol),"  ",$[p;"PASS";"FAIL"],$[r 0;"";"  '",r 1];}
+.t.mx:{max abs raze x}
+
+.t.out"1 - one reflection";
+.t.run["house 2 -1 2: beta is -3";{abs 3+last .hh.house 2 -1 2f};1e-15];
+.t.run["house 2 -1 2: tail reflects to zero";{h:.hh.house x:2 -1 2f; .t.mx -3 0 0f-x-h[0]*h[1]*h[0] mmu x};1e-14];
+.t.run["house: flat vector, tau 0";{.hh.house[5 0 0f]1};0f];
+.t.run["house: no overflow at 1e200";{abs 1+last[.hh.house 3 4f*1e200]%5e200};1e-14];
+.t.run["a reflection twice is the identity";{h:.hh.house 2 -1 2f; C:(1 2 3f;4 5 6f);
+  .t.mx C-.hh.refl[h 0;h 1;.hh.refl[h 0;h 1;C]]};1e-13];
+
+.t.out"2 - QR";
+A:(12 6 -4f;-51 167 24f;4 -68 -41f);
+.t.run["R of the textbook 3x3";{.t.mx(.hh.qr[A]`R)-(-14 -21 14f;0 -175 70f;0 0 -35f)};1e-12];
+.t.run["QR = A";{f:.hh.qr A; .t.mx A-flip flip[.hh.q f]mmu f`R};1e-12];
+.t.run["Q'Q = I";{q:.hh.q .hh.qr A; .t.mx .hh.eye[3]-q mmu flip q};1e-14];
+.t.run["wide matrix refused";{$[`err~@[.hh.qr;(1 2f;3 4f;5 6f);{`err}];0f;1f]};0f];
+
+.t.out"3 - least squares";
+F:.hh.sim[10000;12f]; X:.hh.feat F;
+.t.run["fills: fit against lsq";{.t.mx .hh.ls[3#X;X 3]-first enlist[X 3]lsq 3#X};1e-9];
+.t.run["fills: 0.2 0.5 12 recovered";{.t.mx .hh.ls[3#X;X 3]-.2 .5 12};.3];
+.t.run["residual sum of squares";{r:.hh.fit[3#X;X 3]; e:X[3]-sum r[`b]*3#X; abs -1+(e mmu e)%r`rss};1e-9];
+.t.run["lm runs on a table";{t:.hh.lm[F;`slip;`spr`part]; abs 3-count t};0f];
+.t.run["collinear, e=1e-6: slopes to 1e-4";{C:.hh.near[1e-6;1000]; .t.mx 2 3f-1_.hh.ls[C;sum 1 2 3f*C]};1e-4];
+
+.t.out"4 - streaming";
+B:{X[;x]}each 100 cut til 10000;
+S:.hh.fold/[.hh.new 4;B];
+.t.run["100 batches against one fit";{.t.mx .hh.coef[S]-.hh.ls[3#X;X 3]};1e-9];
+.t.run["rss from the corner of R";{abs -1+.hh.rss[S]%.hh.fit[3#X;X 3]`rss};1e-9];
+.t.run["8 partitions, peach and merge";{P:.hh.fold[.hh.new 4]peach{X[;x]}each 1250 cut til 10000;
+  .t.mx .hh.coef[.hh.merge/[P]]-.hh.coef S};1e-9];
+.t.run["subscriber, per sym";{.hh.upd each 100 cut F; .t.mx .hh.coef[.hh.S`ABC]-.hh.coef S};1e-9];
+
+.t.out"5 - timings, ms";
+G:.hh.feat .hh.sim[1000000;12f];
+.t.out"fit, 1m rows x 3    ",string system"t .hh.ls[3#G;G 3]";
+.t.out"lsq, 1m rows x 3    ",string system"t enlist[G 3]lsq 3#G";
+.t.out"1000 folds, 1 row   ",string system"t:1000 .hh.fold[S;X[;enlist 7]]";
+.t.out $[.t.F;string[.t.F]," FAILED";"all passed"];
+`:dumpResults.txt 0: .t.L;
+exit .t.F</pre></div></div></details>
+    <details class="srcfile" id="src-mirror"><summary><span class="fn">mirror.py</span><span class="role">hh.q in NumPy: where the figures come from</span><span class="lc">60 lines</span></summary><div class="body"><div class="code"><pre data-lang="py">"""hh.q in NumPy, line for line: the figures quoted in the article. Needs no q."""
+import numpy as np, json
+np.seterr(all='ignore')
+def house(x):
+    a,t=x[0],x[1:]
+    if not t.any(): return np.r_[1.,t],0.,a
+    m=abs(x).max(); n=m*np.sqrt(((x/m)**2).sum()); b=n if a&lt;0 else -n
+    return np.r_[1.,t/(a-b)],(b-a)/b,b
+def qr(C):
+    C=np.array(C,float); V,T,R=[],[],[]
+    n=len(C)
+    for k in range(n):
+        v,t,b=house(C[0]); D=C[1:]; D=D-np.outer(t*(D@v),v)
+        R.append(np.r_[np.zeros(k),b,D[:,0]]); V.append(v);T.append(t); C=D[:,1:]
+    return V,T,np.array(R)
+def hit(y,k,v,t): u=y[k:]; return np.r_[y[:k],u-v*t*(v@u)]
+def qty(f,y):
+    for k,(v,t) in enumerate(zip(f[0],f[1])): y=hit(y,k,v,t)
+    return y
+def bsub(R,b):
+    n=len(b);x=np.zeros(n)
+    for i in range(n)[::-1]: x[i]=(b[i]-R[i]@x)/R[i,i]
+    return x
+def fit(C,y):
+    f=qr(C);n=len(C);d=qty(f,y);e=d[n:];rss=e@e
+    Ri=np.array([bsub(f[2],r) for r in np.eye(n)])
+    return bsub(f[2],d[:n]),np.sqrt(rss/(len(y)-n)*(Ri**2).sum(0)),rss
+def fold(R,C): return qr(np.hstack([R.T,C]))[2]
+def coef(R): n=len(R)-1; return bsub(R[:n,:n],R[:n,n])
+u=lambda a,n:(a*np.arange(1,n+1))%1.
+def sim(n,k):
+    s=1+4*u(2**.5,n);p=.2*u(3**.5,n)
+    return np.array([np.ones(n),s,np.sqrt(p),.2+.5*s+k*np.sqrt(p)+6*(u(5**.5,n)-.5)])
+def near(e,n): m=100+u(2**.5,n); return np.array([np.ones(n),m,m+e*u(3**.5,n)])
+def normal(C,y):
+    try: L=np.linalg.cholesky(C@C.T)
+    except np.linalg.LinAlgError: return None
+    return np.linalg.solve(L.T,np.linalg.solve(L,C@y))
+if __name__=="__main__":
+    print('house',house(np.array([2.,-1,2])))
+    A=[[12,6,-4],[-51,167,24],[4,-68,-41]]; print(qr(A)[2], qr(A)[1])
+    x=np.array([1.,1e-9]); print('wrong sign a-b:',x[0]-np.sqrt(x@x),'right:',x[0]+np.sqrt(x@x))
+    X=sim(10000,12.); print('fit',fit(X[:3],X[3])); print('normal',normal(X[:3],X[3]))
+    sw=[]
+    for p in range(0,11):
+        C=near(10.**-p,1000); y=np.array([1.,2,3])@C
+        n=normal(C,y); h=fit(C,y)[0]; r=lambda b:None if b is None else float(abs(b[1:]-[2,3]).max())
+        sw.append((p,float(np.linalg.cond(C)),r(h),r(n))); print(sw[-1], float(abs(h@C-y).max()))
+    S=np.zeros((4,4))
+    for k in range(100): S=fold(S,X[:,100*k:100*k+100])
+    print('stream diff',abs(coef(S)-fit(X[:3],X[3])[0]).max(),S, S[-1,-1]**2)
+    P=[fold(np.zeros((4,4)),X[:,1250*k:1250*k+1250]) for k in range(8)]
+    M=P[0]
+    for q in P[1:]: M=fold(M,q.T)
+    print('merge diff',abs(coef(M)-coef(S)).max())
+    Y=np.hstack([sim(5000,12.),sim(5000,20.)]); Sa=np.zeros((4,4));Sb=Sa; a=[];b=[]
+    for k in range(100):
+        B=Y[:,100*k:100*k+100]; Sa=fold(Sa,B); Sb=fold(.9**.5*Sb,B); a.append(coef(Sa)[2]); b.append(coef(Sb)[2])
+    print('forget',a[49],a[99],b[49],b[59],b[69],b[99])
+    json.dump(dict(sw=sw,a=a,b=b),open('res.json','w'))</pre></div></div></details>
+  </div>
+</section>
+
+<section class="part" id="run">
+  <h2>Run It</h2>
+  <div class="cols">
+    <div class="step"><h3><span class="n">01</span>Load</h3><p>One file, no dependencies.</p><div class="code"><pre data-lang="sh">$ cd ~/Code/householder-q
+$ q hh.q</pre></div></div>
+    <div class="step"><h3><span class="n">02</span>Test</h3><p>PASS or FAIL per line; results are kept in <code>dumpResults.txt</code>.</p><div class="code"><pre data-lang="sh">$ cd ~/Code/householder-q
+$ q dump.q</pre></div></div>
+    <div class="step"><h3><span class="n">03</span>Subscribe</h3><p>On a process already subscribed to a <code>fill</code> table with <code>sym</code>, <code>spr</code>, <code>part</code> and <code>slip</code>. Edit <code>.hh.feat</code> for other columns.</p><div class="code"><pre>upd:{[t;x] if[t=`fill; .hh.upd x]}
+q).hh.coef .hh.S`ABC        / today's fit, now</pre></div></div>
+    <div class="step"><h3><span class="n">04</span>Check</h3><p>The same numbers without q.</p><div class="code"><pre data-lang="sh">$ cd ~/Code/householder-q
+$ python3 mirror.py</pre></div></div>
+  </div>
+</section>
+
+<section class="part" id="labs">
+  <h2>Labs</h2>
+  <p class="warn"><b>Where these numbers come from.</b> Draft: the q has not yet been run. Every value below was computed by <code>mirror.py</code>, the NumPy transcription of <code>hh.q</code>. The lab data uses no random numbers, so q should print the same digits except where an error is at rounding level.</p>
+  <h3 style="margin-top:20px"><span class="n">A</span>The Mechanics</h3>
+  <div class="lab" id="lab-a1"><div class="notes"><h3><span class="n">A1</span>One Reflection</h3><div class="where">Run in <span class="tag tsh">Q</span></div><p>Fig. 1's arrow, then a vector in three dimensions whose length, 3, is a whole number.</p><p class="notice">Expect v = 1 0.5, τ = 1.6, β = −5. Then v = 1 −0.2 0.4, τ = 1.666667, β = −3.</p></div>
+  <div class="cmds"><div class="code"><pre>q)h:.hh.house 3 4f               / (v; tau; beta)
+q).hh.refl[h 0;h 1;enlist 3 4f]  / -5 0: the mirror image
+q).hh.house 2 -1 2f
+q).hh.house 3 4f*1e200           / no overflow</pre></div></div></div>
+  <div class="lab" id="lab-a2"><div class="notes"><h3><span class="n">A2</span>A Matrix to a Triangle</h3><div class="where">Run in <span class="tag tsh">Q</span></div><p>A standard textbook matrix, typed by column. Then rebuild it from its factors, and check that Q is orthogonal.</p><p class="notice">Expect R's rows to be −14 −21 14, 0 −175 70 and 0 0 −35. Textbooks may flip the signs of whole rows; so may other software.</p></div>
+  <div class="cmds"><div class="code"><pre>q)A:(12 6 -4f;-51 167 24f;4 -68 -41f)   / columns
+q)f:.hh.qr A; f`R
+q)Q:.hh.q f                              / Q's columns
+q)flip flip[Q] mmu f`R                   / A again
+q)Q mmu flip Q                           / the identity</pre></div></div></div>
+  <h3 style="margin-top:28px"><span class="n">B</span>Regression</h3>
+  <div class="lab" id="lab-b1"><div class="notes"><h3><span class="n">B1</span>Slippage on a Table</h3><div class="where">Run in <span class="tag tsh">Q</span></div><p>Ten thousand simulated fills: slippage in basis points is 0.2, plus half the spread, plus 12 times the root of participation, plus noise. Nothing here is collinear, so <code>lsq</code> should agree.</p><p class="notice">Expect 0.1787, 0.5070 and 11.9992, with standard errors 0.069, 0.015 and 0.164. All three are within half a standard error of the truth.</p></div>
+  <div class="cmds"><div class="code"><pre>q)F:update rp:sqrt part from .hh.sim[10000;12f]
+q).hh.lm[F;`slip;`spr`rp]          / name b se tval
+q)X:.hh.feat F                     / const, spr, root part, slip
+q)enlist[X 3]lsq 3#X               / the built-in</pre></div></div></div>
+  <div class="lab" id="lab-b2"><div class="notes"><h3><span class="n">B2</span>Mid and Microprice</h3><div class="where">Run in <span class="tag tsh">Q</span></div><p>Fig. 3 in q. <code>.hh.near</code> builds a constant, a mid, and a microprice up to ε from it. y is exactly 1 + 2·mid + 3·micro, so both slopes should come back perfect.</p><p class="notice">Expect Householder's worst slope error to be near 10<sup>−9</sup> at ε = 10<sup>−5</sup>; NumPy's normal equations are out by 6. The trap is there because <code>lsq</code> may fail at the smallest ε.</p><p class="warn">With real, noisy data, collinear slopes have huge standard errors however they are solved. Householder gets the arithmetic right; it cannot supply information the data lacks.</p></div>
+  <div class="cmds"><div class="code"><pre>q)g:{max abs 2 3f-1_x}             / worst slope error
+q)qf:{[C;y] g .hh.ls[C;y]}
+q)lf:{[C;y] .[{g first enlist[y]lsq x};(C;y);0n]}
+q)lab:{C:.hh.near[x;1000]; y:sum 1 2 3f*C; `eps`hh`lsq!(x;qf[C;y];lf[C;y])}
+q)lab each 10 xexp neg 1+til 8</pre></div></div></div>
+  <h3 style="margin-top:28px"><span class="n">C</span>On the Tape</h3>
+  <div class="lab" id="lab-c1"><div class="notes"><h3><span class="n">C1</span>A Hundred Batches</h3><div class="where">Run in <span class="tag tsh">Q</span></div><p>Lab B1's fills, arriving a hundred at a time. Fold each batch into a 4 × 4, then compare with the single fit. Then do it in eight partitions and merge.</p><p class="notice">Expect both to match B1 to about 10<sup>−13</sup>. The corner of R, squared, is the residual sum of squares: 29,994.2.</p></div>
+  <div class="cmds"><div class="code"><pre>q)X:.hh.feat F:.hh.sim[10000;12f]
+q)B:{X[;x]}each 100 cut til 10000
+q)S:.hh.fold/[.hh.new 4;B]         / 4 x 4, all that is kept
+q).hh.coef[S]-.hh.ls[3#X;X 3]
+q).hh.rss S                         / 29994.24
+q)P:.hh.fold[.hh.new 4]peach{X[;x]}each 1250 cut til 10000
+q).hh.coef .hh.merge/[P]</pre></div></div></div>
+  <div class="lab" id="lab-c2"><div class="notes"><h3><span class="n">C2</span>Impact That Changes</h3><div class="where">Run in <span class="tag tsh">Q</span></div><p>Fig. 5: the impact coefficient jumps from 12 to 20 halfway through the day. <code>\</code> in place of <code>/</code> keeps every intermediate R, so one line gives the whole history of the fit.</p><p class="notice">Expect the last values to be 15.99 without forgetting and 20.05 with λ = 0.9.</p></div>
+  <div class="cmds"><div class="code"><pre>q)Y:.hh.feat .hh.sim[5000;12f],.hh.sim[5000;20f]
+q)B:{Y[;x]}each 100 cut til 10000
+q)run:{[l] R:{[l;R;C] .hh.fold[sqrt[l]*R;C]}[l]\[.hh.new 4;B]; (.hh.coef each R)[;2]}
+q)last each run each 1 .9</pre></div></div></div>
+</section>
+
+<section class="part" id="mistakes">
+  <h2>Six Ways to Get It Wrong</h2>
+  <div class="mistakes">
+    <div class="mistake"><span class="mn">01</span><div><h4>Building H</h4><p>The m × m matrix is never needed. Keep v and τ; apply them.</p></div></div>
+    <div class="mistake"><span class="mn">02</span><div><h4>The wrong sign</h4><p>β must be opposite in sign to α, or near-flat columns divide by almost zero.</p></div></div>
+    <div class="mistake"><span class="mn">03</span><div><h4>Rows for columns</h4><p><code>.hh.qr</code> takes columns and returns R by rows. Pass rows by mistake and a tall matrix is refused, but a square one is silently factored as its transpose.</p></div></div>
+    <div class="mistake"><span class="mn">04</span><div><h4>Dots that skip nulls</h4><p><code>wsum</code> and <code>sum</code> skip nulls, so a 0n from a zero pivot vanishes into a plausible answer. <code>mmu</code> lets it through. Clean nulls from the data first.</p></div></div>
+    <div class="mistake"><span class="mn">05</span><div><h4>Reading R's signs</h4><p>R is unique only up to the sign of each row. Compare coefficients, or R<sup>⊤</sup>R, never R itself.</p></div></div>
+    <div class="mistake"><span class="mn">06</span><div><h4>Querying a new symbol</h4><p>Until a symbol has as many independent fills as regressors, its R is singular and its coefficients are null or infinite. Wait.</p></div></div>
+  </div>
+  <h3 id="which" style="margin-top:20px"><span class="n">?</span>Which Solver?</h3>
+  <div class="tbl"><table class="wide"><thead><tr><th>If you have…</th><th>Use</th><th>Because</th></tr></thead><tbody>
+    <tr><td>a few unrelated regressors</td><td><code>lsq</code></td><td>Built in and compiled; the accuracy is enough</td></tr>
+    <tr><td>price levels, or near-duplicates</td><td><code>.hh.fit</code></td><td>Does not square the condition number</td></tr>
+    <tr><td>a stream, or partitions</td><td><code>.hh.fold</code>, <code>.hh.merge</code></td><td>Fixed memory; same answer as a full refit</td></tr>
+    <tr><td>exactly dependent columns</td><td>drop one, pivoted QR, or SVD</td><td><code>hh.q</code> does not pivot; <a href="https://github.com/zholos/qml">qml</a> brings LAPACK to q</td></tr>
+  </tbody></table></div>
+</section>
+
+<section class="part" id="references">
+  <h2>References</h2>
+  <div class="refs">
+    <div class="refitem"><span class="rtag">paper</span><div><b>Householder, A. S. (1958).</b> <a href="https://dblp1.uni-trier.de/rec/journals/jacm/Householder58b.html">Unitary Triangularization of a Nonsymmetric Matrix</a>. <i>Journal of the ACM</i>, 5(4), 339–342.<p>The original.</p></div></div>
+    <div class="refitem"><span class="rtag">paper</span><div><b>Golub, G. (1965).</b> Numerical Methods for Solving Linear Least Squares Problems. <i>Numerische Mathematik</i>, 7.<p>Householder's mirrors applied to regression.</p></div></div>
+    <div class="refitem"><span class="rtag">paper</span><div><b>Demmel, J., Grigori, L., Hoemmen, M., &amp; Langou, J. (2008).</b> <a href="https://arxiv.org/pdf/0806.2159">Communication-optimal Parallel and Sequential QR and LU Factorizations</a>.<p>TSQR: the tree of Fig. 4, and that it is as stable as Householder QR.</p></div></div>
+    <div class="refitem"><span class="rtag">book</span><div><b>Trefethen, L. N., &amp; Bau, D. (1997).</b> <i>Numerical Linear Algebra</i>. SIAM.<p>Lecture 10 is the clearest account of the mirror; Lecture 19 of why the normal equations lose digits.</p></div></div>
+    <div class="refitem"><span class="rtag">docs</span><div><b>KX.</b> <a href="https://code.kx.com/ref/lsq">lsq</a> and <a href="https://code.kx.com/ref/inv/">inv</a>.<p>What q's built-ins do underneath.</p></div></div>
+    <div class="refitem"><span class="rtag">companion</span><div><b>Shah, R. S. (ed.).</b> <a href="https://rohanshiloh.github.io/exec-tca-stack/">Anatomy of a Fill</a>.<p>Where the fills and the slippage come from.</p></div></div>
+    <div class="refitem"><span class="rtag">companion</span><div><b>Shah, R. S. (ed.).</b> <a href="https://rohanshiloh.github.io/port-opt-stack/">Weights in Motion</a>.<p>Factor exposures, the regressors most likely to be collinear.</p></div></div>
+  </div>
+</section>
+<footer><span class="ok">householder-q</span> — the Householder transformation in q: one reflection, a regression that keeps its digits, and a fit that updates as fills arrive.</footer>
+</div>
+<a class="totop" href="#contents">↑ Contents</a>
+
+<script>
+window.MathJax={loader:{load:['[tex]/html']},tex:{packages:{'[+]':['html']},inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},options:{skipHtmlTags:['script','style','textarea','pre','code']},svg:{fontCache:'global'}};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" defer></script>
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('themebtn'), order=['auto','light','dark'];
+  function get(){try{return localStorage.getItem('hh-theme')||'auto'}catch(e){return 'auto'}}
+  function apply(t){ if(t==='auto'){root.removeAttribute('data-theme')}else{root.setAttribute('data-theme',t)} if(btn)btn.textContent='Theme: '+t; }
+  var cur=get(); if(cur!=='auto')apply(cur);
+  if(btn)btn.addEventListener('click',function(){cur=order[(order.indexOf(cur)+1)%3];apply(cur);try{localStorage.setItem('hh-theme',cur)}catch(e){}});
+  var eb=document.getElementById('expandbtn');
+  if(eb)eb.addEventListener('click',function(){var d=document.querySelectorAll('details.srcfile'),open=eb.textContent.indexOf('Expand')===0;
+    for(var i=0;i<d.length;i++)d[i].open=open; eb.textContent=open?'Collapse all files':'Expand all files';});
+})();
+</script>
+<script>
+/* q syntax highlighting: keywords from the q language files, minus this stack's column names */
+(function(){
+  var KW=new Set("abs acos aj aj0 ajf ajf0 all and any asc asin asof atan attr avg avgs bin by ceiling cols cor cos count cov cross csv cut delete deltas desc dev differ distinct div do dsave each ej ema enlist eval except exec exit exp fby fills first fkeys flip floor from get getenv group gtime hclose hcount hdel hopen hsym iasc idesc if ij ijf in insert inter inv key keys last like lj load log lower lsq ltime ltrim mavg max maxs mcount md5 mdev med meta min mins mmax mmin mmu mod msum neg next not null or over parse peach pj plist prd prds prev prior rand rank ratios raze read0 read1 reciprocal reval reverse rload rotate rsave rtrim save scan scov sdev select set setenv show signum sin sqrt ss ssr sublist sum sums sv svar system tables tan til trim type uj ujf ungroup union update upper upsert value var view views vs wavg where while within wj wj1 wsum ww xasc xbar xcol xcols xdesc xexp xgroup xkey xlog xprev xrank".split(" "));
+  var RE=/("(?:\\.|[^"\\])*")|((?:^|(?<=[ \t]))\/(?![:\\]).*)|(^q\)+)|(`[\w.:\/]*)|((?<![\w`])\.[A-Za-z]\w*(?:\.\w+)*)|((?<![\w.`])-?\d[\w:.]*)|((?<![\w.`])[a-z]\w*)|(^\\\w*)/gm;
+  var CLS=[null,"s","c","p","y","z","d","k","z"];
+  function hl(node){
+    var t=node.nodeValue, out=document.createDocumentFragment(), last=0, m, hit=false; RE.lastIndex=0;
+    while((m=RE.exec(t))){
+      var g=1; while(g<CLS.length && m[g]===undefined) g++;
+      if(g===7 && !KW.has(m[0])) continue;
+      if(m.index>last) out.appendChild(document.createTextNode(t.slice(last,m.index)));
+      var sp=document.createElement("span"); sp.className=CLS[g]; sp.textContent=m[0]; out.appendChild(sp);
+      last=m.index+m[0].length; hit=true;
+      if(m[0].length===0) RE.lastIndex++;
+    }
+    if(!hit) return;
+    if(last<t.length) out.appendChild(document.createTextNode(t.slice(last)));
+    node.parentNode.replaceChild(out,node);
+  }
+  document.querySelectorAll(".code pre").forEach(function(pre){
+    if(pre.dataset.lang) return;   /* C, shell and Python are not q */
+    var first=pre.textContent.replace(/^\s+/,"").split("\n")[0];
+    if(/^(#!|---|mkdir|\$ |exec-tca-stack\/|cd |git |printf )/.test(first)) return;
+    var w=document.createTreeWalker(pre,NodeFilter.SHOW_TEXT,{acceptNode:function(n){return n.parentNode.closest(".c,.s,.k,.y,.z,.d,.p")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
+    var ns=[]; while(w.nextNode()) ns.push(w.currentNode); ns.forEach(hl);
+  });
+})();
+</script>
+<script>
+document.documentElement.lang='en';
+document.querySelectorAll('.code').forEach(function(box){ if(box.closest('.pc')) return;
+  var b=document.createElement('button');b.type='button';b.textContent='Copy';box.appendChild(b);
+  b.addEventListener('click',function(){
+    var pre=box.querySelector('pre'),t=pre.innerText;
+    var done=function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1400)};
+    var sel=function(){var r=document.createRange();r.selectNodeContents(pre);var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected'};
+    try{navigator.clipboard.writeText(t).then(done,sel)}catch(e){sel()}
+  });
+});
+</script>
+<script>
+/* draw the arrows from each label's dot to its term, once MathJax has typeset */
+function drawEq(){document.querySelectorAll('.eqfig').forEach(function(f,k){
+  var s=f.querySelector('.eqarrows'),R=f.getBoundingClientRect(),o='',id='eqa'+k;
+  s.setAttribute('viewBox','0 0 '+R.width+' '+R.height);
+  f.querySelectorAll('.eql').forEach(function(l){            /* dots above sit right of their term, dots below left */
+    var t=f.querySelector('.'+l.dataset.t),c=l.querySelector('i'); if(!t||!c) return;
+    l.style.left='0px'; var a=c.getBoundingClientRect(),b=t.getBoundingClientRect();
+    l.style.left=(b.left+b.width/2+(l.closest('.top')?36:-36)-(a.left+a.width/2))+'px'; var lb=l.getBoundingClientRect(); if(lb.left<R.left) l.style.left=(parseFloat(l.style.left)+R.left-lb.left)+'px'; if(lb.right>R.right) l.style.left=(parseFloat(l.style.left)-(lb.right-R.right))+'px';});
+  f.querySelectorAll('.eql').forEach(function(l){
+    var t=f.querySelector('.'+l.dataset.t),c=l.querySelector('i'); if(!t||!c) return;
+    var a=c.getBoundingClientRect(),b=t.getBoundingClientRect(),up=!!l.closest('.top');
+    var x1=a.left+a.width/2-R.left,x2=b.left+b.width/2-R.left;
+    var y1=up?a.bottom-R.top:a.top-R.top, y2=up?b.top-R.top-3:b.bottom-R.top+3, m=(y1+y2)/2;
+    o+='<path d="M'+x1+' '+y1+' C'+x1+' '+m+','+x2+' '+m+','+x2+' '+y2+'" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#'+id+')"/>';});
+  s.innerHTML='<defs><marker id="'+id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>'+o;});}
+(function w(){ if(window.MathJax&&MathJax.startup&&MathJax.startup.promise){ MathJax.startup.promise.then(drawEq);
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){setTimeout(drawEq,50)}); } else setTimeout(w,100); })();
+window.addEventListener('resize',drawEq);
+document.querySelectorAll('.eqmath').forEach(function(m){m.addEventListener('scroll',drawEq)});
+</script>
+<script>
+/* Python: the q highlighter above skips data-lang blocks; this colours data-lang="py" with the same classes */
+(function(){
+  var KW=new Set("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(" "));
+  var BI=new Set("abs all any bool dict enumerate float int len list max min open print range round set sorted str sum tuple zip isinstance getattr".split(" "));
+  var MOD=new Set("np pd kx pm az stats os".split(" "));
+  var RE=/([rbfRBF]{0,2}"""[\s\S]*?"""|[rbfRBF]{0,2}'''[\s\S]*?'''|[rbfRBF]{0,2}"(?:\\.|[^"\\\n])*"|[rbfRBF]{0,2}'(?:\\.|[^'\\\n])*')|(#.*)|((?<![\w.])\d[\d_]*(?:\.\d*)?(?:[eE][-+]?\d+)?)|((?<![\w.])[A-Za-z_]\w*)/g;
+  document.querySelectorAll('.code pre[data-lang="py"]').forEach(function(pre){
+    var t=pre.textContent, out=document.createDocumentFragment(), last=0, m; RE.lastIndex=0;
+    while((m=RE.exec(t))){
+      var cls=null, w=m[0];
+      if(m[1]!==undefined) cls="s"; else if(m[2]!==undefined) cls="c"; else if(m[3]!==undefined) cls="d";
+      else if(KW.has(w)) cls="k"; else if(BI.has(w)) cls="y"; else if(MOD.has(w)) cls="z";
+      if(!cls) continue;
+      if(m.index>last) out.appendChild(document.createTextNode(t.slice(last,m.index)));
+      var sp=document.createElement("span"); sp.className=cls; sp.textContent=w; out.appendChild(sp);
+      last=m.index+w.length;
+    }
+    if(last<t.length) out.appendChild(document.createTextNode(t.slice(last)));
+    pre.textContent=""; pre.appendChild(out);
+  });
+})();
+</script>
+</body></html>
