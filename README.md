@@ -3,6 +3,8 @@
 A regression that survives collinear factors, and updates tick by tick. One reflection, built up to a QR
 least-squares fit, then a streaming fit that keeps one small R per symbol and merges across partitions.
 
+Read it at **[rohanshiloh.github.io/householder-q](https://rohanshiloh.github.io/householder-q/)**.
+
 rohanshiloh@outlook.com
 
 ## Files
