@@ -624,7 +624,7 @@ q)last each run each 1 .9</pre></div></div></div>
     <tr><td>a few unrelated regressors</td><td><code>lsq</code></td><td>Built in and compiled; the accuracy is enough</td></tr>
     <tr><td>price levels, or near-duplicates</td><td><code>.hh.fit</code></td><td>Does not square the condition number</td></tr>
     <tr><td>a stream, or partitions</td><td><code>.hh.fold</code>, <code>.hh.merge</code></td><td>Fixed memory; same answer as a full refit</td></tr>
-    <tr><td>exactly dependent columns</td><td>drop one, pivoted QR, or SVD</td><td><code>hh.q</code> does not pivot; <a href="https://github.com/zholos/qml">qml</a> brings LAPACK to q</td></tr>
+    <tr><td>exactly dependent columns</td><td>drop one, or use the SVD: <code>.eig.ls</code> in <a href="https://rohanshiloh.github.io/eigen-svd-q/#ap-pinv">Eigendecomposition and the SVD</a></td><td><code>hh.q</code> does not pivot. The SVD finds the rank, the shortest solution and the columns to blame; <a href="https://github.com/zholos/qml">qml</a> brings LAPACK to q</td></tr>
   </tbody></table></div>
 </section>
 
